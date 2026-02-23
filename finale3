@@ -1,0 +1,320 @@
+import tkinter as tk
+from tkinter import filedialog, messagebox
+import cv2
+import pytesseract
+import re
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+
+# --- 1. CONFIGURATION ---
+pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+
+
+class NutriAnalyzerApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("AI Nutrition Intelligence")
+        self.root.geometry("1000x800")
+        self.root.configure(bg="#f4f6f8")
+
+        self.user_profile = {}
+        self.nutrients = {}
+        self.image_path = None
+
+        self.setup_ui()
+
+    def setup_ui(self):
+        header = tk.Label(
+            self.root,
+            text="AI Personalized Nutrition Analyzer",
+            font=("Helvetica", 22, "bold"),
+            bg="#2c3e50",
+            fg="white",
+            pady=15
+        )
+        header.pack(fill="x")
+
+        main_frame = tk.Frame(self.root, bg="#f4f6f8")
+        main_frame.pack(pady=30)
+
+        left_frame = tk.Frame(main_frame, bg="#f4f6f8")
+        left_frame.pack(side="left", padx=40)
+
+        tk.Button(
+            left_frame, text="1. Set Health Profile",
+            bg="#9b59b6", fg="white",
+            width=25, height=2,
+            command=self.open_health_quiz
+        ).pack(pady=10)
+
+        tk.Button(
+            left_frame, text="2. Upload & Verify Label",
+            bg="#3498db", fg="white",
+            width=25, height=2,
+            command=self.process_label
+        ).pack(pady=10)
+
+        tk.Button(
+            left_frame, text="3. Analyze & View Visuals",
+            bg="#2ecc71", fg="white",
+            width=25, height=2,
+            command=self.run_analysis
+        ).pack(pady=10)
+
+        self.result_box = tk.Text(
+            main_frame, width=50, height=25,
+            font=("Arial", 11),
+            relief="solid",
+            padx=10, pady=10,
+            wrap="word"
+        )
+        self.result_box.pack(side="right", padx=40)
+        self.result_box.insert(
+            "1.0",
+            "Instructions:\n"
+            "1. Set your health profile.\n"
+            "2. Upload nutrition label image.\n"
+            "3. View your personalized report."
+        )
+
+    # ---------- LABEL PROCESSING ----------
+    def process_label(self):
+        self.image_path = filedialog.askopenfilename()
+        if not self.image_path:
+            return
+
+        img = cv2.imread(self.image_path)
+        if img is None:
+            return
+
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        gray = cv2.resize(gray, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
+        thresh = cv2.adaptiveThreshold(
+            gray, 255,
+            cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+            cv2.THRESH_BINARY, 31, 2
+        )
+
+        text = pytesseract.image_to_string(
+            thresh, config='--oem 3 --psm 6'
+        ).lower()
+
+        patterns = {
+            "calories": r"(calories|kcal|energy).*?(\d+)",
+            "sugar": r"(sugar|sugars|carbs).*?(\d+\.?\d*)",
+            "fat": r"(fat|saturated).*?(\d+\.?\d*)",
+            "sodium": r"(sodium|salt|sod).*?(\d+\.?\d*)",
+            "protein": r"(protein).*?(\d+\.?\d*)"
+        }
+
+        detected = {}
+        for key, pattern in patterns.items():
+            match = re.search(pattern, text)
+            detected[key] = float(match.group(2)) if match else 0.0
+
+        self.verify_nutrients_popup(detected)
+
+    # ---------- SINGLE POPUP VERIFICATION ----------
+    def verify_nutrients_popup(self, detected):
+        popup = tk.Toplevel(self.root)
+        popup.title("Verify Nutrition Data")
+        popup.geometry("360x420")
+        popup.grab_set()
+
+        tk.Label(
+            popup,
+            text="Verify Detected Nutrition Values",
+            font=("Arial", 12, "bold")
+        ).pack(pady=10)
+
+        form = tk.Frame(popup)
+        form.pack(pady=10)
+
+        entries = {}
+
+        for key, value in detected.items():
+            row = tk.Frame(form)
+            row.pack(pady=6, fill="x")
+
+            tk.Label(
+                row, text=key.title(),
+                width=12, anchor="w"
+            ).pack(side="left")
+
+            ent = tk.Entry(row, width=10)
+            ent.insert(0, str(value))
+            ent.pack(side="right")
+            entries[key] = ent
+
+        def confirm():
+            self.nutrients = {}
+            for k, ent in entries.items():
+                try:
+                    self.nutrients[k] = float(ent.get())
+                except ValueError:
+                    self.nutrients[k] = 0.0
+            popup.destroy()
+
+        tk.Button(
+            popup,
+            text="Confirm",
+            bg="#2ecc71",
+            fg="white",
+            width=15,
+            command=confirm
+        ).pack(pady=20)
+
+    # ---------- HEALTH PROFILE ----------
+    def open_health_quiz(self):
+        quiz = tk.Toplevel(self.root)
+        quiz.title("Personal Health Profile")
+        quiz.geometry("400x600")
+
+        tk.Label(quiz, text="Health Conditions", font=("Arial", 12, "bold")).pack(pady=5)
+
+        conds = {
+            "diabetes": tk.BooleanVar(),
+            "hypertension": tk.BooleanVar(),
+            "cholesterol": tk.BooleanVar(),
+            "gerd": tk.BooleanVar(),
+            "pcos": tk.BooleanVar()
+        }
+
+        for text, var in conds.items():
+            tk.Checkbutton(quiz, text=text.upper(), variable=var).pack(anchor="w", padx=30)
+
+        tk.Label(quiz, text="\nManual Limits", font=("Arial", 12, "bold")).pack(pady=5)
+
+        limits = {
+            "sugar": tk.BooleanVar(),
+            "salt": tk.BooleanVar(),
+            "fat": tk.BooleanVar()
+        }
+
+        for text, var in limits.items():
+            tk.Checkbutton(quiz, text=f"Limit {text.title()}", variable=var).pack(anchor="w", padx=30)
+
+        tk.Label(quiz, text="\nPrimary Goal", font=("Arial", 12, "bold")).pack(pady=5)
+
+        goal_var = tk.StringVar(value="General wellness")
+        goals = [
+            "Weight loss", "Muscle gain", "Blood sugar control",
+            "Heart health", "Gut health", "General wellness"
+        ]
+
+        for g in goals:
+            tk.Radiobutton(quiz, text=g, variable=goal_var, value=g).pack(anchor="w", padx=30)
+
+        def save_profile():
+            self.user_profile = {k: v.get() for k, v in conds.items()}
+            self.user_profile["limits"] = [k for k, v in limits.items() if v.get()]
+            self.user_profile["goal"] = goal_var.get()
+            quiz.destroy()
+
+        tk.Button(
+            quiz, text="Save Profile",
+            bg="#2ecc71", fg="white",
+            command=save_profile
+        ).pack(pady=20)
+
+    # ---------- ANALYSIS ----------
+    def run_analysis(self):
+        if not self.nutrients or not self.user_profile:
+            messagebox.showwarning("Incomplete", "Please complete profile and upload label first.")
+            return
+
+        score = 100
+        issues = []
+        nut = self.nutrients
+
+        if self.user_profile.get("diabetes") or self.user_profile.get("goal") == "Blood sugar control":
+            if nut.get("sugar", 0) > 10:
+                score -= 25
+                issues.append("High sugar (Diabetes Risk)")
+
+        if self.user_profile.get("hypertension") or self.user_profile.get("goal") == "Heart health":
+            if nut.get("sodium", 0) > 300:
+                score -= 20
+                issues.append("High sodium (BP Risk)")
+
+        if self.user_profile.get("gerd") and nut.get("fat", 0) > 15:
+            score -= 15
+            issues.append("High fat (GERD Trigger)")
+
+        if self.user_profile.get("pcos") and nut.get("sugar", 0) > 12:
+            score -= 15
+            issues.append("High sugar (PCOS Insulin Risk)")
+
+        if self.user_profile.get("goal") == "Weight loss":
+            if nut.get("sugar", 0) > 15:
+                score -= 10
+                issues.append("High sugar density")
+            if nut.get("fat", 0) > 20:
+                score -= 10
+                issues.append("High fat density")
+
+        score = max(0, score)
+        grade = "A" if score >= 85 else "B" if score >= 70 else "C" if score >= 50 else "D"
+
+        self.result_box.delete("1.0", tk.END)
+        self.result_box.insert(
+            tk.END,
+            f"SCORE: {score}/100 | GRADE: {grade}\n\n⚠ ISSUES:\n" +
+            ("\n".join(f"- {i}" for i in issues) if issues else "None detected")
+        )
+
+        self.show_combined_visuals()
+
+    # ---------- VISUALS ----------
+    def show_combined_visuals(self):
+        fig = plt.figure(figsize=(12, 7))
+
+        ax1 = fig.add_subplot(1, 2, 1)
+        names = list(self.nutrients.keys())
+        vals = list(self.nutrients.values())
+        colors = []
+
+        for n in names:
+            if n == "sugar" and self.nutrients[n] > 15:
+                colors.append("yellow")
+            elif n == "fat" and self.nutrients[n] > 20:
+                colors.append("red")
+            elif n == "sodium" and self.nutrients[n] > 300:
+                colors.append("blue")
+            else:
+                colors.append("green")
+
+        ax1.bar(names, vals, color=colors)
+        ax1.set_title("Nutrient Risk Levels")
+        ax1.set_ylabel("Grams / Milligrams")
+
+        ax2 = fig.add_subplot(1, 2, 2)
+        ax2.add_patch(patches.Circle((0.5, 0.88), 0.07, color='lightgray', alpha=0.5))
+        ax2.add_patch(patches.Rectangle((0.35, 0.45), 0.3, 0.35, color='lightgray', alpha=0.5))
+        ax2.add_patch(patches.Rectangle((0.38, 0.1), 0.08, 0.35, color='lightgray', alpha=0.5))
+        ax2.add_patch(patches.Rectangle((0.54, 0.1), 0.08, 0.35, color='lightgray', alpha=0.5))
+
+        liver_c = "red" if self.nutrients.get("fat", 0) > 20 else "green"
+        kidney_c = "blue" if self.nutrients.get("sodium", 0) > 300 else "green"
+        pancreas_c = "yellow" if self.nutrients.get("sugar", 0) > 15 else "green"
+        heart_c = "red" if (self.nutrients.get("fat", 0) > 15 and self.nutrients.get("sodium", 0) > 250) else "green"
+
+        ax2.add_patch(patches.Circle((0.5, 0.72), 0.05, color=heart_c))
+        ax2.add_patch(patches.Ellipse((0.44, 0.62), 0.12, 0.07, color=liver_c))
+        ax2.add_patch(patches.Ellipse((0.52, 0.58), 0.1, 0.04, color=pancreas_c))
+        ax2.add_patch(patches.Circle((0.42, 0.52), 0.03, color=kidney_c))
+        ax2.add_patch(patches.Circle((0.58, 0.52), 0.03, color=kidney_c))
+
+        ax2.set_xlim(0, 1)
+        ax2.set_ylim(0, 1)
+        ax2.axis("off")
+        ax2.set_title("Personalized Body Risk Map")
+
+        plt.tight_layout()
+        plt.show()
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = NutriAnalyzerApp(root)
+    root.mainloop()
