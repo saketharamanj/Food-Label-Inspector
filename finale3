@@ -6,9 +6,7 @@ import re
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 
-# --- 1. CONFIGURATION ---
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-
+pytesseract.pytesseract.tesseract_cmd = r"file location"
 
 class NutriAnalyzerApp:
     def __init__(self, root):
@@ -77,7 +75,6 @@ class NutriAnalyzerApp:
             "3. View your personalized report."
         )
 
-    # ---------- LABEL PROCESSING ----------
     def process_label(self):
         self.image_path = filedialog.askopenfilename()
         if not self.image_path:
@@ -114,7 +111,6 @@ class NutriAnalyzerApp:
 
         self.verify_nutrients_popup(detected)
 
-    # ---------- SINGLE POPUP VERIFICATION ----------
     def verify_nutrients_popup(self, detected):
         popup = tk.Toplevel(self.root)
         popup.title("Verify Nutrition Data")
@@ -164,7 +160,6 @@ class NutriAnalyzerApp:
             command=confirm
         ).pack(pady=20)
 
-    # ---------- HEALTH PROFILE ----------
     def open_health_quiz(self):
         quiz = tk.Toplevel(self.root)
         quiz.title("Personal Health Profile")
@@ -217,7 +212,6 @@ class NutriAnalyzerApp:
             command=save_profile
         ).pack(pady=20)
 
-    # ---------- ANALYSIS ----------
     def run_analysis(self):
         if not self.nutrients or not self.user_profile:
             messagebox.showwarning("Incomplete", "Please complete profile and upload label first.")
@@ -265,7 +259,6 @@ class NutriAnalyzerApp:
 
         self.show_combined_visuals()
 
-    # ---------- VISUALS ----------
     def show_combined_visuals(self):
         fig = plt.figure(figsize=(12, 7))
 
